@@ -1,0 +1,1549 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analizzatore Diagramma di Manovra (V-n) e Raffica | CS-23 / CS-25</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbar per pannello laterale */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+    input[type="range"] {
+      accent-color: #06b6d4;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Top Navigation / Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            Diagramma di Manovra (V-n) & Inviluppo di Raffica
+            <span class="hidden md:inline-block text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+              CS-23 / FAR 23 &bull; CS-25 / FAR 25
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">Meccanica del Volo &amp; Carichi Strutturali &mdash; Analisi Regolamentare in Tempo Reale</p>
+        </div>
+      </div>
+
+      <!-- Preset Velivoli & Selettore Unità -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center bg-slate-800/90 p-1 rounded-lg border border-slate-700/70 text-xs">
+          <span class="text-slate-400 px-2 hidden sm:inline">Preset:</span>
+          <button onclick="applyPreset('c172')" class="px-2.5 py-1 rounded-md hover:bg-slate-700 text-slate-200 transition font-medium">Cessna 172</button>
+          <button onclick="applyPreset('sf260')" class="px-2.5 py-1 rounded-md hover:bg-slate-700 text-slate-200 transition font-medium">SF.260 Utility</button>
+          <button onclick="applyPreset('extra300')" class="px-2.5 py-1 rounded-md hover:bg-slate-700 text-slate-200 transition font-medium">Extra 300</button>
+          <button onclick="applyPreset('b737')" class="px-2.5 py-1 rounded-md hover:bg-slate-700 text-slate-200 transition font-medium">B737-800</button>
+        </div>
+
+        <div class="flex items-center bg-slate-800/90 p-1 rounded-lg border border-slate-700/70 text-xs font-mono">
+          <button id="unitSpeedKts" onclick="setSpeedUnit('kts')" class="px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition">KEAS (kt)</button>
+          <button id="unitSpeedMs" onclick="setSpeedUnit('ms')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">EAS (m/s)</button>
+        </div>
+
+        <div class="flex items-center bg-slate-800/90 p-1 rounded-lg border border-slate-700/70 text-xs font-mono">
+          <button id="unitWeightKg" onclick="setWeightUnit('kg')" class="px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition">kg</button>
+          <button id="unitWeightLbs" onclick="setWeightUnit('lbs')" class="px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition">lbs</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-[1600px] mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- LEFT SIDEBAR: Controls & Flight Point Simulator -->
+    <aside class="lg:col-span-4 xl:col-span-3 space-y-4 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1">
+
+      <!-- Card 1: Simulatore Punto di Volo Pilota -->
+      <section class="bg-slate-900 border border-cyan-500/40 rounded-xl p-4 shadow-lg shadow-cyan-950/20">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+            Punto di Volo Dinamico (V, n)
+          </h2>
+          <button onclick="resetFlightPoint()" class="text-[11px] text-slate-400 hover:text-cyan-300 underline">Centra (1g)</button>
+        </div>
+
+        <div class="space-y-3">
+          <!-- Velocità Corrente V -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="inputV" class="text-slate-300 font-medium">Velocità Corrente <span class="font-mono text-cyan-400">V</span></label>
+              <span id="labelUnitV" class="font-mono text-slate-400">KEAS</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="sliderV" type="range" min="0" max="450" step="1" value="110" class="w-full cursor-pointer" oninput="onFlightVChange(this.value)">
+              <input id="inputV" type="number" step="1" value="110" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white focus:outline-none focus:border-cyan-500" oninput="onFlightVChange(this.value)">
+            </div>
+          </div>
+
+          <!-- Fattore di Carico Corrente n -->
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <label for="inputN" class="text-slate-300 font-medium">Fattore di Carico <span class="font-mono text-cyan-400">n</span></label>
+              <span class="font-mono text-slate-400">g [-]</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="sliderN" type="range" min="-5" max="10" step="0.05" value="1.0" class="w-full cursor-pointer" oninput="onFlightNChange(this.value)">
+              <input id="inputN" type="number" step="0.05" value="1.0" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white focus:outline-none focus:border-cyan-500" oninput="onFlightNChange(this.value)">
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Suggerimento: puoi anche fare clic o trascinare direttamente sul grafico per spostare il velivolo nello spazio <span class="font-mono text-slate-300">(V, n)</span>.
+          </p>
+        </div>
+      </section>
+
+      <!-- Card 2: Normativa e Categoria -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">1. Normativa &amp; Categoria Velivolo</h2>
+        <div>
+          <label for="categorySelect" class="block text-xs text-slate-400 mb-1">Certificazione / Categoria</label>
+          <select id="categorySelect" onchange="recalculate()" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-medium focus:outline-none focus:border-cyan-500">
+            <option value="cs23_normal">CS-23 / FAR 23 — Normale (Normal)</option>
+            <option value="cs23_utility">CS-23 / FAR 23 — Semiacrobatica (Utility)</option>
+            <option value="cs23_acrobatic">CS-23 / FAR 23 — Acrobatica (Acrobatic)</option>
+            <option value="cs25_transport">CS-25 / FAR 25 — Trasporto (Large Transport)</option>
+          </select>
+        </div>
+
+        <!-- Peso Corrente W e Peso Riferimento W1 -->
+        <div class="pt-1 border-t border-slate-800/80">
+          <div class="flex justify-between text-xs mb-1">
+            <label for="inputW" class="text-slate-300">Peso Operativo <span class="font-mono text-cyan-400">W</span></label>
+            <span id="labelUnitW" class="font-mono text-slate-400">kg</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="sliderW" type="range" min="400" max="90000" step="10" value="1157" class="w-full cursor-pointer" oninput="syncWeightInput(this.value)">
+            <input id="inputW" type="number" step="10" value="1157" class="w-24 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white focus:outline-none focus:border-cyan-500" oninput="syncWeightSlider(this.value)">
+          </div>
+        </div>
+
+        <!-- Scalatura Peso W1 -> W2 -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold text-slate-300">Riferimento Scalatura <span class="font-mono text-amber-400">W₁</span></span>
+            <button onclick="setReferenceWeightFromCurrent()" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition">Imposta W₁ = W</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="text-slate-400 text-[11px]">Peso Nominale W₁:</span>
+            <div class="flex items-center gap-1">
+              <input id="inputW1" type="number" step="10" value="1157" class="w-20 bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-right font-mono text-xs text-amber-300" oninput="recalculate()">
+              <span id="labelUnitW1" class="font-mono text-[11px] text-slate-400">kg</span>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-400 flex justify-between font-mono">
+            <span>V<sub>A1</sub> &rarr; V<sub>A2</sub>:</span>
+            <span id="vaScalingReadout" class="text-amber-300 font-semibold">-- &rarr; --</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 3: Geometria e Aerodinamica -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">2. Parametri Alari &amp; Aerodinamici</h2>
+
+        <!-- Superficie Alare S -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="inputS" class="text-slate-300">Superficie Alare <span class="font-mono text-cyan-400">S</span></label>
+            <span class="font-mono text-slate-400">m²</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="sliderS" type="range" min="5" max="200" step="0.2" value="16.2" class="w-full cursor-pointer" oninput="syncPair('S', this.value)">
+            <input id="inputS" type="number" step="0.1" value="16.2" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white" oninput="syncPair('S', this.value, true)">
+          </div>
+        </div>
+
+        <!-- Allungamento Alare AR & Corda Media c -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="inputAR" class="block text-xs text-slate-300 mb-1">Allungamento <span class="font-mono text-cyan-400">AR</span></label>
+            <input id="inputAR" type="number" step="0.1" min="2" max="25" value="7.32" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-right font-mono text-xs text-white" oninput="onARChange()">
+          </div>
+          <div>
+            <label for="inputC" class="block text-xs text-slate-300 mb-1">Corda MAC <span class="font-mono text-cyan-400">c</span> [m]</label>
+            <input id="inputC" type="number" step="0.05" min="0.3" max="15" value="1.49" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-right font-mono text-xs text-white" oninput="recalculate()">
+          </div>
+        </div>
+
+        <!-- CLmax positivo e negativo -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="inputCLmax" class="block text-xs text-slate-300 mb-1"><span class="font-mono text-cyan-400">C<sub>Lmax</sub></span> (+)</label>
+            <input id="inputCLmax" type="number" step="0.05" min="0.5" max="3.5" value="1.55" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-right font-mono text-xs text-white" oninput="recalculate()">
+          </div>
+          <div>
+            <label for="inputCLmaxR" class="block text-xs text-slate-300 mb-1"><span class="font-mono text-cyan-400">C<sub>Lmax,R</sub></span> (-)</label>
+            <input id="inputCLmaxR" type="number" step="0.05" min="-3.0" max="-0.2" value="-1.05" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-right font-mono text-xs text-white" oninput="recalculate()">
+          </div>
+        </div>
+
+        <!-- Gradiente di portanza C_Lalpha -->
+        <div>
+          <div class="flex justify-between items-center text-xs mb-1">
+            <label for="inputCLalpha" class="text-slate-300">Gradiente Portanza <span class="font-mono text-cyan-400">C<sub>L&alpha;</sub></span> [1/rad]</label>
+            <button onclick="estimateCLalphaFromAR()" class="text-[10px] text-cyan-400 hover:underline">Stima da AR</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="sliderCLalpha" type="range" min="2.5" max="6.5" step="0.05" value="4.85" class="w-full cursor-pointer" oninput="syncPair('CLalpha', this.value)">
+            <input id="inputCLalpha" type="number" step="0.05" value="4.85" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white" oninput="syncPair('CLalpha', this.value, true)">
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 4: Velocità di Progetto VC e VD -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">3. Velocità di Progetto</h2>
+          <label class="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer">
+            <input id="autoSpeedsCheck" type="checkbox" checked onchange="recalculate()" class="rounded bg-slate-800 border-slate-600 text-cyan-500">
+            <span>Auto Minime Regolam.</span>
+          </label>
+        </div>
+
+        <!-- VC -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="inputVC" class="text-slate-300">Crociera <span class="font-mono text-cyan-400">V<sub>C</sub></span></label>
+            <span id="labelUnitVC" class="font-mono text-slate-400">KEAS</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="sliderVC" type="range" min="40" max="420" step="1" value="125" class="w-full cursor-pointer" oninput="onManualSpeedInput('VC', this.value)">
+            <input id="inputVC" type="number" step="1" value="125" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white" oninput="onManualSpeedInput('VC', this.value)">
+          </div>
+        </div>
+
+        <!-- VD -->
+        <div>
+          <div class="flex justify-between text-xs mb-1">
+            <label for="inputVD" class="text-slate-300">Picchiata <span class="font-mono text-cyan-400">V<sub>D</sub></span></label>
+            <span id="labelUnitVD" class="font-mono text-slate-400">KEAS</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="sliderVD" type="range" min="60" max="550" step="1" value="175" class="w-full cursor-pointer" oninput="onManualSpeedInput('VD', this.value)">
+            <input id="inputVD" type="number" step="1" value="175" class="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-right font-mono text-xs text-white" oninput="onManualSpeedInput('VD', this.value)">
+          </div>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- RIGHT MAIN PANEL: Telemetry, Chart & Engineering Breakdown -->
+    <div class="lg:col-span-8 xl:col-span-9 space-y-4">
+
+      <!-- Real-Time Safety Status Banner & Key Telemetry KPIs -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+        <!-- Safety Status Badge Card -->
+        <div id="statusCard" class="xl:col-span-5 rounded-xl border p-4 flex items-center gap-3.5 transition-all duration-300 bg-emerald-950/40 border-emerald-500/50">
+          <div id="statusIconWrapper" class="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+            <svg id="statusSvg" class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span id="statusBadgePill" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-emerald-500 text-slate-950">VERDE</span>
+              <span id="statusCoords" class="text-xs font-mono text-slate-300 truncate">V = 110 kt | n = +1.00 g</span>
+            </div>
+            <h3 id="statusTitle" class="text-base sm:text-lg font-bold text-emerald-300 mt-0.5 truncate">Volo Sicuro</h3>
+            <p id="statusDesc" class="text-xs text-slate-300/90 line-clamp-2">Aeromobile all'interno dell'inviluppo combinato di manovra e raffica.</p>
+          </div>
+        </div>
+
+        <!-- KPI Metrics Grid -->
+        <div class="xl:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
+            <span class="text-[11px] text-slate-400 font-medium">Velocità Stallo <span class="font-mono text-slate-300">V<sub>S</sub> / V<sub>SR</sub></span></span>
+            <div class="font-mono text-sm sm:text-base font-bold text-white mt-1" id="kpiVs">-- / --</div>
+            <span class="text-[10px] text-slate-500 font-mono" id="kpiWs">W/S: -- kg/m²</span>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
+            <span class="text-[11px] text-slate-400 font-medium">Manovra <span class="font-mono text-cyan-400">V<sub>A</sub></span> &amp; <span class="font-mono text-indigo-400">V<sub>G</sub></span></span>
+            <div class="font-mono text-sm sm:text-base font-bold text-cyan-300 mt-1" id="kpiVaVg">-- / --</div>
+            <span class="text-[10px] text-amber-400/90 font-mono" id="kpiVaScaled">V<sub>A2</sub>(W): --</span>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
+            <span class="text-[11px] text-slate-400 font-medium">Limiti <span class="font-mono text-emerald-400">n<sub>lim</sub></span> (+ / -)</span>
+            <div class="font-mono text-sm sm:text-base font-bold text-emerald-300 mt-1" id="kpiNlim">+3.80 / -1.52</div>
+            <span class="text-[10px] text-rose-400 font-mono" id="kpiNult">n<sub>ult</sub>: +5.70 / -2.28</span>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col justify-between">
+            <span class="text-[11px] text-slate-400 font-medium">Raffica Pratt <span class="font-mono text-teal-400">K<sub>g</sub></span></span>
+            <div class="font-mono text-sm sm:text-base font-bold text-teal-300 mt-1" id="kpiKg">0.685</div>
+            <span class="text-[10px] text-slate-400 font-mono" id="kpiGustMax">n<sub>raff,max</sub>: --</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Interactive V-n Canvas Card -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-3 sm:p-4 shadow-xl">
+        <!-- Toolbar & Layer Toggles -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-800">
+          <div class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="toggleCombined" type="checkbox" checked onchange="drawChart()" class="rounded bg-slate-800 border-slate-600 text-cyan-500">
+              <span class="inline-block w-3 h-3 rounded-sm bg-cyan-500/25 border border-cyan-400"></span>
+              <span class="text-slate-200 font-medium">Inviluppo Sicurezza Combinato</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="toggleManeuver" type="checkbox" checked onchange="drawChart()" class="rounded bg-slate-800 border-slate-600 text-emerald-500">
+              <span class="inline-block w-3 h-0.5 bg-emerald-400"></span>
+              <span class="text-slate-300">Manovra (n<sub>lim</sub>)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="toggleGust" type="checkbox" checked onchange="drawChart()" class="rounded bg-slate-800 border-slate-600 text-amber-500">
+              <span class="inline-block w-3 h-0.5 border-t-2 border-dashed border-amber-400"></span>
+              <span class="text-slate-300">Raffica (Pratt)</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer select-none">
+              <input id="toggleUltimate" type="checkbox" checked onchange="drawChart()" class="rounded bg-slate-800 border-slate-600 text-rose-500">
+              <span class="inline-block w-3 h-0.5 border-t-2 border-dotted border-rose-500"></span>
+              <span class="text-slate-300">Carico Ultimo (n<sub>ult</sub> = 1.5 n<sub>lim</sub>)</span>
+            </label>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <span id="hoverReadout" class="text-slate-400 hidden sm:inline">Cursore: --</span>
+            <button onclick="resetZoom()" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">Reset Vista</button>
+          </div>
+        </div>
+
+        <!-- Responsive Canvas Container -->
+        <div id="canvasContainer" class="relative w-full h-[420px] sm:h-[490px] rounded-lg overflow-hidden bg-slate-950 border border-slate-800/80 cursor-crosshair">
+          <canvas id="vnCanvas" class="block w-full h-full"></canvas>
+        </div>
+      </section>
+
+      <!-- Bottom Engineering Calculation Details -->
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 mb-3 flex items-center gap-2">
+          <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+          </svg>
+          Dettaglio Calcoli Aerodinamici &amp; Verifica Normativa
+        </h3>
+        <div id="engineeringSummary" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+          <!-- Populated dynamically via JS -->
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * COSTANTI FISICHE E FATTORI DI CONVERSIONE AERONAUTICI
+     * ============================================================================
+     */
+    const RHO_0 = 1.225;          // Densità aria livello del mare ISA [kg/m^3]
+    const G_ACC = 9.80665;        // Accelerazione di gravità standard [m/s^2]
+    const MS_TO_KTS = 1.94384449; // 1 m/s = 1.94384449 nodi (KTAS/KEAS)
+    const KTS_TO_MS = 1 / MS_TO_KTS;
+    const KG_TO_LBS = 2.20462262; // 1 kg = 2.20462262 lbs
+    const LBS_TO_KG = 1 / KG_TO_LBS;
+    const FT_TO_M   = 0.3048;     // 1 ft = 0.3048 m
+
+    // Velocità equivalenti di raffica verticale secondo CS-23 / CS-25
+    const U_DE_VC_FPS = 56.0;     // Raffica a VC: 56 ft/s (17.0688 m/s)
+    const U_DE_VD_FPS = 28.0;     // Raffica a VD: 28 ft/s (8.5344 m/s)
+    const U_DE_VC_MS  = U_DE_VC_FPS * FT_TO_M;
+    const U_DE_VD_MS  = U_DE_VD_FPS * FT_TO_M;
+
+    /**
+     * ============================================================================
+     * STATO APPLICAZIONE (Tutte le grandezze fisiche interne sono in unità SI)
+     * ============================================================================
+     */
+    const state = {
+      speedUnit: 'kts',         // 'kts' | 'ms'
+      weightUnit: 'kg',         // 'kg' | 'lbs'
+      category: 'cs23_normal',
+      W_kg: 1157,               // Peso operativo corrente [kg]
+      W1_kg: 1157,              // Peso nominale di riferimento per scalatura VA [kg]
+      S: 16.2,                  // Superficie alare [m^2]
+      AR: 7.32,                 // Allungamento alare [-]
+      c: 1.49,                  // Corda media aerodinamica MAC [m]
+      CLmax: 1.55,              // Coefficiente portanza max positivo [-]
+      CLmaxR: -1.05,            // Coefficiente portanza max negativo [-]
+      CLalpha: 4.85,            // Gradiente di portanza [1/rad]
+      autoSpeeds: true,         // Calcolo automatico VC e VD minime regolamentari
+      VC_ms: 125 * KTS_TO_MS,   // Velocità di crociera di progetto [m/s]
+      VD_ms: 175 * KTS_TO_MS,   // Velocità di picchiata di progetto [m/s]
+      flightV_ms: 110 * KTS_TO_MS, // Velocità punto di volo corrente [m/s]
+      flightN: 1.0,             // Fattore di carico punto di volo corrente [-]
+      // Risultati calcolati
+      calc: {},
+      // Stato interazione grafico
+      zoomScale: 1.0,
+      isDraggingPoint: false,
+      hoverPos: null
+    };
+
+    /**
+     * Preset di velivoli reali per test immediati
+     */
+    const PRESETS = {
+      c172: {
+        category: 'cs23_normal',
+        W_kg: 1157, W1_kg: 1157, S: 16.2, AR: 7.32, c: 1.49,
+        CLmax: 1.55, CLmaxR: -1.05, CLalpha: 4.85,
+        autoSpeeds: true, VC_kts: 126, VD_kts: 176, flightV_kts: 105, flightN: 1.0
+      },
+      sf260: {
+        category: 'cs23_utility',
+        W_kg: 1100, W1_kg: 1200, S: 10.1, AR: 6.3, c: 1.26,
+        CLmax: 1.50, CLmaxR: -1.15, CLalpha: 4.65,
+        autoSpeeds: false, VC_kts: 185, VD_kts: 245, flightV_kts: 155, flightN: 2.2
+      },
+      extra300: {
+        category: 'cs23_acrobatic',
+        W_kg: 920, W1_kg: 950, S: 10.7, AR: 5.98, c: 1.34,
+        CLmax: 1.45, CLmaxR: -1.35, CLalpha: 4.55,
+        autoSpeeds: false, VC_kts: 175, VD_kts: 235, flightV_kts: 145, flightN: 4.5
+      },
+      b737: {
+        category: 'cs25_transport',
+        W_kg: 70530, W1_kg: 79015, S: 124.6, AR: 9.45, c: 3.96,
+        CLmax: 1.75, CLmaxR: -1.10, CLalpha: 5.15,
+        autoSpeeds: false, VC_kts: 340, VD_kts: 410, flightV_kts: 260, flightN: 1.0
+      }
+    };
+
+    /**
+     * ============================================================================
+     * FUNZIONI DI CONVERSIONE UNITÀ
+     * ============================================================================
+     */
+    function dispSpeed(v_ms) {
+      return state.speedUnit === 'kts' ? v_ms * MS_TO_KTS : v_ms;
+    }
+    function parseSpeed(v_disp) {
+      return state.speedUnit === 'kts' ? v_disp * KTS_TO_MS : v_disp;
+    }
+    function speedUnitLabel() {
+      return state.speedUnit === 'kts' ? 'kt' : 'm/s';
+    }
+    function dispWeight(w_kg) {
+      return state.weightUnit === 'kg' ? w_kg : w_kg * KG_TO_LBS;
+    }
+    function parseWeight(w_disp) {
+      return state.weightUnit === 'kg' ? w_disp : w_disp * LBS_TO_KG;
+    }
+
+    /**
+     * ============================================================================
+     * MOTORE DI CALCOLO AERONAUTICO (CS-23 / CS-25 & FORMULA DI PRATT)
+     * ============================================================================
+     */
+    function computeAeronauticalModel() {
+      const W_kg = Math.max(50, state.W_kg);
+      const W_lbs = W_kg * KG_TO_LBS;
+      const W_N = W_kg * G_ACC;
+      const S = Math.max(1, state.S);
+      const c = Math.max(0.1, state.c);
+      const CLmax = Math.max(0.2, state.CLmax);
+      const CLmaxR = Math.min(-0.1, state.CLmaxR);
+      const CLalpha = Math.max(1.0, state.CLalpha);
+      const wingLoadingKgM2 = W_kg / S; // W/S [kg/m^2]
+      const wingLoadingNM2 = W_N / S;   // W/S [N/m^2]
+
+      // 1. Fattori di carico limite regolamentari (n_lim) e ultimi (n_ult = 1.5 * n_lim)
+      let n_lim_pos = 3.8;
+      let n_lim_neg = -1.52;
+      let isCS25 = false;
+
+      if (state.category === 'cs23_normal') {
+        n_lim_pos = Math.min(3.8, 2.1 + 10886.0 / (W_kg + 4536.0));
+        n_lim_neg = -0.4 * n_lim_pos;
+      } else if (state.category === 'cs23_utility') {
+        n_lim_pos = 4.4;
+        n_lim_neg = -0.4 * n_lim_pos;
+      } else if (state.category === 'cs23_acrobatic') {
+        n_lim_pos = 6.0;
+        n_lim_neg = -0.5 * n_lim_pos;
+      } else if (state.category === 'cs25_transport') {
+        isCS25 = true;
+        const rawN = 2.1 + 24000.0 / (W_lbs + 10000.0);
+        n_lim_pos = Math.max(2.5, Math.min(3.8, rawN));
+        n_lim_neg = -1.0; // -1.0 fino a VC, poi raccordato a 0.0 a VD
+      }
+
+      const n_ult_pos = 1.5 * n_lim_pos;
+      const n_ult_neg = 1.5 * n_lim_neg;
+
+      // 2. Velocità di stallo 1g (positiva VS e rovescia VSR)
+      const VS_ms  = Math.sqrt((2 * W_N) / (RHO_0 * S * CLmax));
+      const VSR_ms = Math.sqrt((2 * W_N) / (RHO_0 * S * Math.abs(CLmaxR)));
+
+      // 3. Velocità di manovra positiva VA e rovescia VG
+      const VA_ms = VS_ms * Math.sqrt(n_lim_pos);
+      const VG_ms = VSR_ms * Math.sqrt(Math.abs(n_lim_neg));
+
+      // Scalatura VA con il peso di riferimento W1 -> W2 (peso corrente)
+      const W1_N = Math.max(50, state.W1_kg) * G_ACC;
+      const VS1_ms = Math.sqrt((2 * W1_N) / (RHO_0 * S * CLmax));
+      let n_lim_pos_W1 = n_lim_pos;
+      if (state.category === 'cs23_normal') {
+        n_lim_pos_W1 = Math.min(3.8, 2.1 + 10886.0 / (state.W1_kg + 4536.0));
+      } else if (state.category === 'cs25_transport') {
+        n_lim_pos_W1 = Math.max(2.5, Math.min(3.8, 2.1 + 24000.0 / (state.W1_kg * KG_TO_LBS + 10000.0)));
+      }
+      const VA1_ms = VS1_ms * Math.sqrt(n_lim_pos_W1);
+      // Formula richiesta: VA2 = VA1 * sqrt(W2 / W1)
+      const VA2_scaled_ms = VA1_ms * Math.sqrt(W_kg / Math.max(50, state.W1_kg));
+
+      // 4. Velocità di progetto VC e VD
+      let VC_ms = state.VC_ms;
+      let VD_ms = state.VD_ms;
+
+      // Calcolo minimo regolamentare FAR 23 / CS-23
+      // VC_min >= 27.67 * sqrt(W/S) [km/h] con W/S in kg/m^2
+      const VC_min_kmh = 27.67 * Math.sqrt(wingLoadingKgM2);
+      const VC_min_ms = Math.max(VA_ms * 1.12, VC_min_kmh / 3.6);
+
+      if (state.autoSpeeds) {
+        VC_ms = VC_min_ms;
+        const factorVD = state.category === 'cs23_acrobatic' ? 1.55 :
+                         state.category === 'cs23_utility'   ? 1.50 :
+                         state.category === 'cs25_transport' ? 1.25 : 1.40;
+        VD_ms = Math.max(VC_ms * factorVD, VA_ms * 1.4);
+        state.VC_ms = VC_ms;
+        state.VD_ms = VD_ms;
+      } else {
+        // Garantisce coerenza fisica VD > VC
+        if (VD_ms <= VC_ms + 2) {
+          VD_ms = VC_ms + 5;
+          state.VD_ms = VD_ms;
+        }
+      }
+
+      // 5. Inviluppo di Raffica (Formula di Pratt)
+      // Parametro di massa del velivolo: mu_g = (2 * (W/S)) / (rho * c * C_Lalpha)
+      const mu_g = (2.0 * wingLoadingKgM2) / (RHO_0 * c * CLalpha);
+      // Fattore di attenuazione di raffica: K_g = (0.88 * mu_g) / (5.3 + mu_g)
+      const K_g = (0.88 * mu_g) / (5.3 + mu_g);
+
+      // Pendenze d(Delta_n)/dV [s/m] per raffica a VC (U_de = 56 ft/s) e VD (U_de = 28 ft/s)
+      // Dalla teoria quasistazionaria equivalente alla formula di Pratt:
+      // Delta_n = (rho_0 * U_de * V * C_Lalpha * K_g) / (2 * (W_N / S))
+      const gustSlopeVC = (RHO_0 * U_DE_VC_MS * CLalpha * K_g) / (2.0 * wingLoadingNM2);
+      const gustSlopeVD = (RHO_0 * U_DE_VD_MS * CLalpha * K_g) / (2.0 * wingLoadingNM2);
+
+      // Punti caratteristici di raffica
+      const n_gust_VC_pos = 1.0 + gustSlopeVC * VC_ms;
+      const n_gust_VC_neg = 1.0 - gustSlopeVC * VC_ms;
+      const n_gust_VD_pos = 1.0 + gustSlopeVD * VD_ms;
+      const n_gust_VD_neg = 1.0 - gustSlopeVD * VD_ms;
+
+      // Funzioni valutabili a qualsiasi velocità V [m/s]
+      const nStallPos = (V) => (RHO_0 * S * CLmax * V * V) / (2.0 * W_N);
+      const nStallNeg = (V) => -(RHO_0 * S * Math.abs(CLmaxR) * V * V) / (2.0 * W_N);
+
+      const nManeuverLimitPos = (V) => {
+        if (V <= VA_ms) return nStallPos(V);
+        return n_lim_pos;
+      };
+
+      const nManeuverLimitNeg = (V) => {
+        if (V <= VG_ms) return nStallNeg(V);
+        if (isCS25 && V > VC_ms) {
+          // Raccordo lineare da n_lim_neg a VC fino a 0.0 a VD
+          const t = Math.min(1, (V - VC_ms) / Math.max(1e-6, VD_ms - VC_ms));
+          return n_lim_neg * (1 - t);
+        }
+        return n_lim_neg;
+      };
+
+      const nManeuverUltPos = (V) => {
+        if (V <= VS_ms * Math.sqrt(n_ult_pos)) return nStallPos(V);
+        return n_ult_pos;
+      };
+
+      const nManeuverUltNeg = (V) => {
+        if (V <= VSR_ms * Math.sqrt(Math.abs(n_ult_neg))) return nStallNeg(V);
+        if (isCS25 && V > VC_ms) {
+          const t = Math.min(1, (V - VC_ms) / Math.max(1e-6, VD_ms - VC_ms));
+          return n_ult_neg * (1 - t);
+        }
+        return n_ult_neg;
+      };
+
+      // Inviiuppo superiore ed inferiore di raffica per V in [0, VD]
+      const nGustEnvPos = (V) => {
+        if (V <= VC_ms) {
+          return 1.0 + gustSlopeVC * V;
+        }
+        const t = (V - VC_ms) / Math.max(1e-6, VD_ms - VC_ms);
+        return n_gust_VC_pos + t * (n_gust_VD_pos - n_gust_VC_pos);
+      };
+
+      const nGustEnvNeg = (V) => {
+        if (V <= VC_ms) {
+          return 1.0 - gustSlopeVC * V;
+        }
+        const t = (V - VC_ms) / Math.max(1e-6, VD_ms - VC_ms);
+        return n_gust_VC_neg + t * (n_gust_VD_neg - n_gust_VC_neg);
+      };
+
+      // Inviluppo regolamentare combinato (Manovra + Raffica)
+      const nCombinedPos = (V) => Math.min(nStallPos(V), Math.max(nManeuverLimitPos(V), nGustEnvPos(V)));
+      const nCombinedNeg = (V) => Math.max(nStallNeg(V), Math.min(nManeuverLimitNeg(V), nGustEnvNeg(V)));
+
+      // Calcola velocità minima dove l'inviluppo combinato ha ampiezza non nulla
+      // (Intersezione tra parabola di stallo e linea di raffica/1g)
+      let V_min_env = VS_ms;
+      for (let v = 0; v <= VS_ms; v += 0.1) {
+        if (nStallPos(v) >= nCombinedNeg(v)) {
+          V_min_env = v;
+          break;
+        }
+      }
+
+      state.calc = {
+        W_kg, W_lbs, W_N, S, c, CLmax, CLmaxR, CLalpha,
+        wingLoadingKgM2, wingLoadingNM2,
+        n_lim_pos, n_lim_neg, n_ult_pos, n_ult_neg, isCS25,
+        VS_ms, VSR_ms, VA_ms, VG_ms, VA1_ms, VA2_scaled_ms,
+        VC_ms, VD_ms, VC_min_ms,
+        mu_g, K_g, gustSlopeVC, gustSlopeVD,
+        n_gust_VC_pos, n_gust_VC_neg, n_gust_VD_pos, n_gust_VD_neg,
+        V_min_env,
+        nStallPos, nStallNeg,
+        nManeuverLimitPos, nManeuverLimitNeg,
+        nManeuverUltPos, nManeuverUltNeg,
+        nGustEnvPos, nGustEnvNeg,
+        nCombinedPos, nCombinedNeg
+      };
+    }
+
+    /**
+     * ============================================================================
+     * VALUTAZIONE SICUREZZA IN TEMPO REALE DEL PUNTO DI VOLO (V, n)
+     * ============================================================================
+     */
+    function evaluateFlightPoint(V_ms, n) {
+      const c = state.calc;
+      const stallMax = c.nStallPos(V_ms);
+      const stallMin = c.nStallNeg(V_ms);
+
+      const limPos = c.nCombinedPos(V_ms);
+      const limNeg = c.nCombinedNeg(V_ms);
+
+      // Limite ultimo combinato (1.5x del limite regolamentare)
+      const ultPos = Math.max(c.n_ult_pos, 1.5 * c.nGustEnvPos(V_ms));
+      const ultNeg = Math.min(c.n_ult_neg, 1.5 * c.nGustEnvNeg(V_ms));
+
+      // 1. ROSSO: Cedimento Strutturale (supera n_ult o velocità VD)
+      if (V_ms > c.VD_ms || n > ultPos || n < ultNeg) {
+        let reason = V_ms > c.VD_ms
+          ? `Velocità (${dispSpeed(V_ms).toFixed(1)} ${speedUnitLabel()}) oltre V_D (${dispSpeed(c.VD_ms).toFixed(1)} ${speedUnitLabel()}): rischio flutter/divergenza.`
+          : `Fattore di carico (${n.toFixed(2)}g) oltre il carico ultimo di rottura n_ult.`;
+        return {
+          code: 'RED',
+          badge: 'ROSSO',
+          title: 'Cedimento Strutturale',
+          desc: reason,
+          colorHex: '#ef4444',
+          cardClass: 'bg-rose-950/50 border-rose-500/60',
+          iconClass: 'bg-rose-500/20 text-rose-400 border-rose-500/40',
+          pillClass: 'bg-rose-500 text-white',
+          titleClass: 'text-rose-300'
+        };
+      }
+
+      // 2. GIALLO: Stallo (a sinistra della curva di stallo positiva o negativa)
+      if (n > stallMax + 1e-4 || n < stallMin - 1e-4) {
+        const stallType = n >= 0 ? 'positivo' : 'rovescio (negativo)';
+        return {
+          code: 'YELLOW',
+          badge: 'GIALLO',
+          title: 'Stallo Aerodinamico',
+          desc: `Punto a sinistra della parabola di stallo ${stallType}: portanza richiesta superiore a C_Lmax.`,
+          colorHex: '#eab308',
+          cardClass: 'bg-amber-950/40 border-yellow-500/60',
+          iconClass: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40',
+          pillClass: 'bg-yellow-400 text-slate-950',
+          titleClass: 'text-yellow-300'
+        };
+      }
+
+      // 3. ARANCIONE: Rischio Danno Strutturale (supera inviluppo limite ma sotto n_ult)
+      if (n > limPos + 1e-4 || n < limNeg - 1e-4) {
+        return {
+          code: 'ORANGE',
+          badge: 'ARANCIONE',
+          title: 'Rischio Danno Strutturale',
+          desc: `Superato il fattore di carico limite regolamentare (deformazioni permanenti possibili), entro n_ult.`,
+          colorHex: '#f97316',
+          cardClass: 'bg-orange-950/50 border-orange-500/60',
+          iconClass: 'bg-orange-500/20 text-orange-400 border-orange-500/40',
+          pillClass: 'bg-orange-500 text-slate-950',
+          titleClass: 'text-orange-300'
+        };
+      }
+
+      // 4. VERDE: Volo Sicuro (all'interno dell'inviluppo regolamentare)
+      return {
+        code: 'GREEN',
+        badge: 'VERDE',
+        title: 'Volo Sicuro',
+        desc: `Condizione di volo entro l'inviluppo regolamentare di manovra e raffica senza deformazioni permanenti.`,
+        colorHex: '#10b981',
+        cardClass: 'bg-emerald-950/40 border-emerald-500/50',
+        iconClass: 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40',
+        pillClass: 'bg-emerald-500 text-slate-950',
+        titleClass: 'text-emerald-300'
+      };
+    }
+
+    /**
+     * ============================================================================
+     * AGGIORNAMENTO INTERFACCIA UI & KPI
+     * ============================================================================
+     */
+    function updateUI() {
+      const c = state.calc;
+      const uSpd = speedUnitLabel();
+      const uWgt = state.weightUnit;
+
+      // Aggiorna etichette unità
+      document.getElementById('labelUnitV').textContent = state.speedUnit === 'kts' ? 'KEAS (kt)' : 'EAS (m/s)';
+      document.getElementById('labelUnitVC').textContent = uSpd;
+      document.getElementById('labelUnitVD').textContent = uSpd;
+      document.getElementById('labelUnitW').textContent = uWgt;
+      document.getElementById('labelUnitW1').textContent = uWgt;
+
+      // Sincronizza input VC e VD se autoSpeeds è attivo
+      const vcDisp = Math.round(dispSpeed(c.VC_ms));
+      const vdDisp = Math.round(dispSpeed(c.VD_ms));
+      document.getElementById('inputVC').value = vcDisp;
+      document.getElementById('sliderVC').value = vcDisp;
+      document.getElementById('inputVD').value = vdDisp;
+      document.getElementById('sliderVD').value = vdDisp;
+
+      document.getElementById('inputVC').disabled = state.autoSpeeds;
+      document.getElementById('sliderVC').disabled = state.autoSpeeds;
+      document.getElementById('inputVD').disabled = state.autoSpeeds;
+      document.getElementById('sliderVD').disabled = state.autoSpeeds;
+
+      // Aggiorna KPI Cards
+      document.getElementById('kpiVs').textContent = `${dispSpeed(c.VS_ms).toFixed(1)} / ${dispSpeed(c.VSR_ms).toFixed(1)} ${uSpd}`;
+      document.getElementById('kpiWs').textContent = `W/S: ${c.wingLoadingKgM2.toFixed(1)} kg/m²`;
+
+      document.getElementById('kpiVaVg').textContent = `${dispSpeed(c.VA_ms).toFixed(1)} / ${dispSpeed(c.VG_ms).toFixed(1)} ${uSpd}`;
+      document.getElementById('kpiVaScaled').innerHTML = `V<sub>A2</sub>(W): ${dispSpeed(c.VA2_scaled_ms).toFixed(1)} ${uSpd}`;
+
+      document.getElementById('kpiNlim').textContent = `+${c.n_lim_pos.toFixed(2)} / ${c.n_lim_neg.toFixed(2)} g`;
+      document.getElementById('kpiNult').innerHTML = `n<sub>ult</sub>: +${c.n_ult_pos.toFixed(2)} / ${c.n_ult_neg.toFixed(2)} g`;
+
+      const maxGustPeak = Math.max(c.n_gust_VC_pos, c.n_gust_VD_pos);
+      document.getElementById('kpiKg').textContent = `${c.K_g.toFixed(3)} (μg=${c.mu_g.toFixed(1)})`;
+      document.getElementById('kpiGustMax').innerHTML = `n<sub>raff,max</sub>: +${maxGustPeak.toFixed(2)} g`;
+
+      // Readout scalatura VA1 -> VA2 nella sidebar
+      document.getElementById('vaScalingReadout').textContent =
+        `${dispSpeed(c.VA1_ms).toFixed(1)} → ${dispSpeed(c.VA2_scaled_ms).toFixed(1)} ${uSpd}`;
+
+      // Aggiorna Status Badge
+      const status = evaluateFlightPoint(state.flightV_ms, state.flightN);
+      const statusCard = document.getElementById('statusCard');
+      statusCard.className = `xl:col-span-5 rounded-xl border p-4 flex items-center gap-3.5 transition-all duration-300 ${status.cardClass}`;
+
+      const iconWrap = document.getElementById('statusIconWrapper');
+      iconWrap.className = `w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${status.iconClass}`;
+
+      const pill = document.getElementById('statusBadgePill');
+      pill.className = `px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider ${status.pillClass}`;
+      pill.textContent = status.badge;
+
+      const title = document.getElementById('statusTitle');
+      title.className = `text-base sm:text-lg font-bold mt-0.5 truncate ${status.titleClass}`;
+      title.textContent = status.title;
+
+      document.getElementById('statusCoords').textContent =
+        `V = ${dispSpeed(state.flightV_ms).toFixed(1)} ${uSpd} | n = ${state.flightN >= 0 ? '+' : ''}${state.flightN.toFixed(2)} g`;
+      document.getElementById('statusDesc').textContent = status.desc;
+
+      // Icona SVG dinamica per stato
+      const svg = document.getElementById('statusSvg');
+      if (status.code === 'GREEN') {
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />`;
+      } else if (status.code === 'YELLOW') {
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />`;
+      } else {
+        svg.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />`;
+      }
+
+      // Aggiorna pannello dettagli formule
+      document.getElementById('engineeringSummary').innerHTML = `
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-1">
+          <div class="text-cyan-400 font-semibold">Velocità Caratteristiche (${uSpd})</div>
+          <div class="text-slate-300 flex justify-between"><span>V<sub>S</sub> (Stallo +1g):</span><span>${dispSpeed(c.VS_ms).toFixed(2)} ${uSpd}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>V<sub>A</sub> (Corner Speed):</span><span>${dispSpeed(c.VA_ms).toFixed(2)} ${uSpd}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>V<sub>C</sub> (Crociera):</span><span>${dispSpeed(c.VC_ms).toFixed(2)} ${uSpd}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>V<sub>D</sub> (Picchiata):</span><span>${dispSpeed(c.VD_ms).toFixed(2)} ${uSpd}</span></div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-1">
+          <div class="text-amber-400 font-semibold">Inviluppo di Raffica (Pratt)</div>
+          <div class="text-slate-300 flex justify-between"><span>Parametro massa μ<sub>g</sub>:</span><span>${c.mu_g.toFixed(2)}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>Attenuazione K<sub>g</sub>:</span><span>${c.K_g.toFixed(4)}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>Raffica V<sub>C</sub> (56 ft/s):</span><span>1 ± ${(c.n_gust_VC_pos - 1).toFixed(2)} g</span></div>
+          <div class="text-slate-300 flex justify-between"><span>Raffica V<sub>D</sub> (28 ft/s):</span><span>1 ± ${(c.n_gust_VD_pos - 1).toFixed(2)} g</span></div>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 space-y-1">
+          <div class="text-emerald-400 font-semibold">Scalatura Peso &amp; Struttura</div>
+          <div class="text-slate-300 flex justify-between"><span>Rapporto W / W<sub>1</sub>:</span><span>${(c.W_kg / state.W1_kg).toFixed(3)}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>V<sub>A2</sub> = V<sub>A1</sub>√(W/W<sub>1</sub>):</span><span>${dispSpeed(c.VA2_scaled_ms).toFixed(2)} ${uSpd}</span></div>
+          <div class="text-slate-300 flex justify-between"><span>Carico Limite n<sub>lim</sub>:</span><span>+${c.n_lim_pos.toFixed(2)} / ${c.n_lim_neg.toFixed(2)} g</span></div>
+          <div class="text-slate-300 flex justify-between"><span>Carico Ultimo n<sub>ult</sub>:</span><span>+${c.n_ult_pos.toFixed(2)} / ${c.n_ult_neg.toFixed(2)} g</span></div>
+        </div>
+      `;
+    }
+
+    /**
+     * ============================================================================
+     * RENDERING GRAFICO INTERATTIVO SU CANVAS 2D (HiDPI)
+     * ============================================================================
+     */
+    let plotTransform = null; // Salva mappatura coordinate schermo <-> dati
+
+    function drawChart() {
+      const container = document.getElementById('canvasContainer');
+      const canvas = document.getElementById('vnCanvas');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = container.getBoundingClientRect();
+
+      if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const width = rect.width;
+      const height = rect.height;
+      const c = state.calc;
+
+      // Margini area grafico
+      const pad = { top: 28, right: 32, bottom: 44, left: 54 };
+      const plotW = Math.max(100, width - pad.left - pad.right);
+      const plotH = Math.max(100, height - pad.top - pad.bottom);
+
+      // Dominio assi dinamico (in unità SI m/s per X, g per Y)
+      const maxV_data = Math.max(c.VD_ms * 1.18, state.flightV_ms * 1.12);
+      const vMin = 0;
+      const vMax = maxV_data / state.zoomScale;
+
+      const peakPos = Math.max(c.n_ult_pos, c.n_gust_VC_pos * 1.15, state.flightN + 0.8);
+      const peakNeg = Math.min(c.n_ult_neg, c.n_gust_VC_neg * 1.15, state.flightN - 0.8);
+      const nMax = Math.ceil((peakPos + 0.6) / state.zoomScale);
+      const nMin = Math.floor((peakNeg - 0.6) / state.zoomScale);
+
+      const toX = (v_ms) => pad.left + ((v_ms - vMin) / (vMax - vMin)) * plotW;
+      const toY = (n)    => pad.top + ((nMax - n) / (nMax - nMin)) * plotH;
+      const fromX = (px) => vMin + ((px - pad.left) / plotW) * (vMax - vMin);
+      const fromY = (py) => nMax - ((py - pad.top) / plotH) * (nMax - nMin);
+
+      plotTransform = { pad, plotW, plotH, vMin, vMax, nMin, nMax, toX, toY, fromX, fromY };
+
+      // Sfondo Canvas
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, width, height);
+
+      // Griglia principale e secondaria
+      drawGrid(ctx, plotTransform);
+
+      // Clipping nell'area del grafico
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      const showCombined = document.getElementById('toggleCombined').checked;
+      const showManeuver = document.getElementById('toggleManeuver').checked;
+      const showGust     = document.getElementById('toggleGust').checked;
+      const showUltimate = document.getElementById('toggleUltimate').checked;
+
+      // 1. AREA OMBREGGIATA: Inviluppo di Sicurezza Combinato (Manovra + Raffica)
+      if (showCombined) {
+        ctx.beginPath();
+        const steps = 160;
+        const vStart = c.V_min_env;
+        const vEnd = c.VD_ms;
+
+        // Parte superiore da V_min_env a VD
+        for (let i = 0; i <= steps; i++) {
+          const v = vStart + (i / steps) * (vEnd - vStart);
+          const n = c.nCombinedPos(v);
+          if (i === 0) ctx.moveTo(toX(v), toY(n));
+          else ctx.lineTo(toX(v), toY(n));
+        }
+        // Chiusura verticale a VD verso parte inferiore
+        for (let i = steps; i >= 0; i--) {
+          const v = vStart + (i / steps) * (vEnd - vStart);
+          const n = c.nCombinedNeg(v);
+          ctx.lineTo(toX(v), toY(n));
+        }
+        ctx.closePath();
+
+        const grad = ctx.createLinearGradient(0, toY(c.n_lim_pos), 0, toY(c.n_lim_neg));
+        grad.addColorStop(0, 'rgba(6, 182, 212, 0.22)');
+        grad.addColorStop(0.5, 'rgba(16, 185, 129, 0.12)');
+        grad.addColorStop(1, 'rgba(6, 182, 212, 0.22)');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // 2. CURVE DI STALLO ESTESE (Parabole tratteggiate sottili oltre i limiti)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      // Positiva
+      ctx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const v = (i / 120) * vMax;
+        const n = c.nStallPos(v);
+        if (n > nMax + 2) break;
+        if (i === 0) ctx.moveTo(toX(v), toY(n));
+        else ctx.lineTo(toX(v), toY(n));
+      }
+      ctx.stroke();
+      // Negativa
+      ctx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const v = (i / 120) * vMax;
+        const n = c.nStallNeg(v);
+        if (n < nMin - 2) break;
+        if (i === 0) ctx.moveTo(toX(v), toY(n));
+        else ctx.lineTo(toX(v), toY(n));
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 3. INVILUPPO DI MANOVRA (n_lim)
+      if (showManeuver) {
+        ctx.save();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2;
+        // Ramo positivo: parabola da (0,0) a VA, poi orizzontale fino a VD
+        ctx.beginPath();
+        for (let i = 0; i <= 80; i++) {
+          const v = (i / 80) * c.VA_ms;
+          const n = c.nStallPos(v);
+          if (i === 0) ctx.moveTo(toX(v), toY(n));
+          else ctx.lineTo(toX(v), toY(n));
+        }
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_lim_pos));
+        ctx.lineTo(toX(c.VD_ms), toY(c.nManeuverLimitNeg(c.VD_ms)));
+        // Ramo negativo da VD a VG e parabola fino a (0,0)
+        if (c.isCS25) {
+          ctx.lineTo(toX(c.VC_ms), toY(c.n_lim_neg));
+        }
+        ctx.lineTo(toX(c.VG_ms), toY(c.n_lim_neg));
+        for (let i = 80; i >= 0; i--) {
+          const v = (i / 80) * c.VG_ms;
+          ctx.lineTo(toX(v), toY(c.nStallNeg(v)));
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4. CARICO ULTIMO DI ROTTURA (n_ult = 1.5 * n_lim)
+      if (showUltimate) {
+        ctx.save();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([3, 4]);
+
+        const VA_ult = c.VS_ms * Math.sqrt(c.n_ult_pos);
+        const VG_ult = c.VSR_ms * Math.sqrt(Math.abs(c.n_ult_neg));
+
+        // Positivo
+        ctx.beginPath();
+        ctx.moveTo(toX(VA_ult), toY(c.n_ult_pos));
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_ult_pos));
+        ctx.stroke();
+
+        // Negativo
+        ctx.beginPath();
+        ctx.moveTo(toX(VG_ult), toY(c.n_ult_neg));
+        if (c.isCS25) {
+          ctx.lineTo(toX(c.VC_ms), toY(c.n_ult_neg));
+          ctx.lineTo(toX(c.VD_ms), toY(0));
+        } else {
+          ctx.lineTo(toX(c.VD_ms), toY(c.n_ult_neg));
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 5. LINEE DI RAFFICA (Formula di Pratt da V=0, n=1)
+      if (showGust) {
+        ctx.save();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 4]);
+
+        // Raggi da (0, 1) a VC (56 ft/s)
+        ctx.beginPath();
+        ctx.moveTo(toX(0), toY(1));
+        ctx.lineTo(toX(c.VC_ms), toY(c.n_gust_VC_pos));
+        ctx.moveTo(toX(0), toY(1));
+        ctx.lineTo(toX(c.VC_ms), toY(c.n_gust_VC_neg));
+        ctx.stroke();
+
+        // Raggi da (0, 1) a VD (28 ft/s)
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(toX(0), toY(1));
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_gust_VD_pos));
+        ctx.moveTo(toX(0), toY(1));
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_gust_VD_neg));
+        ctx.stroke();
+
+        // Segmenti di raccordo tra estremi VC e VD
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.moveTo(toX(c.VC_ms), toY(c.n_gust_VC_pos));
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_gust_VD_pos));
+        ctx.moveTo(toX(c.VC_ms), toY(c.n_gust_VC_neg));
+        ctx.lineTo(toX(c.VD_ms), toY(c.n_gust_VD_neg));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 6. RIFERIMENTI VERTICALI VELOCITÀ CARATTERISTICHE (VS, VA, VC, VD)
+      drawSpeedMarker(ctx, toX(c.VS_ms), pad.top, pad.top + plotH, 'VS', '#94a3b8');
+      drawSpeedMarker(ctx, toX(c.VA_ms), pad.top, pad.top + plotH, 'VA', '#38bdf8');
+      drawSpeedMarker(ctx, toX(c.VC_ms), pad.top, pad.top + plotH, 'VC', '#fbbf24');
+      drawSpeedMarker(ctx, toX(c.VD_ms), pad.top, pad.top + plotH, 'VD', '#f43f5e', true);
+
+      // Marker VA2 scalata se W != W1
+      if (Math.abs(state.W_kg - state.W1_kg) > 1) {
+        drawSpeedMarker(ctx, toX(c.VA2_scaled_ms), pad.top + 18, pad.top + plotH, 'VA2', '#f59e0b');
+      }
+
+      // 7. PUNTI NOTEVOLI DELL'INVILUPPO (A, C, D, G, E)
+      drawKeyNode(ctx, toX(c.VS_ms), toY(1.0), 'S (1g)', '#94a3b8');
+      drawKeyNode(ctx, toX(c.VA_ms), toY(c.n_lim_pos), `A (${c.n_lim_pos.toFixed(2)}g)`, '#38bdf8');
+      drawKeyNode(ctx, toX(c.VD_ms), toY(c.n_lim_pos), `D`, '#10b981');
+      drawKeyNode(ctx, toX(c.VG_ms), toY(c.n_lim_neg), `G (${c.n_lim_neg.toFixed(2)}g)`, '#818cf8');
+
+      // 8. PUNTO DI VOLO CORRENTE DEL PILOTA (V, n)
+      const status = evaluateFlightPoint(state.flightV_ms, state.flightN);
+      const fx = toX(state.flightV_ms);
+      const fy = toY(state.flightN);
+
+      // Mirino tratteggiato fino agli assi
+      ctx.save();
+      ctx.strokeStyle = status.colorHex;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(fx, pad.top + plotH);
+      ctx.lineTo(fx, fy);
+      ctx.lineTo(pad.left, fy);
+      ctx.stroke();
+      ctx.restore();
+
+      // Alone luminoso + pallino centrale
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(fx, fy, 13, 0, Math.PI * 2);
+      ctx.fillStyle = status.colorHex + '33';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(fx, fy, 6.5, 0, Math.PI * 2);
+      ctx.fillStyle = status.colorHex;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Etichetta coordinate punto di volo
+      const tagText = `(${dispSpeed(state.flightV_ms).toFixed(0)} ${speedUnitLabel()}, ${state.flightN.toFixed(2)}g)`;
+      ctx.font = '600 11px "JetBrains Mono", monospace';
+      const tw = ctx.measureText(tagText).width + 12;
+      const tx = Math.min(pad.left + plotW - tw - 4, Math.max(pad.left + 4, fx + 10));
+      const ty = Math.max(pad.top + 22, fy - 12);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = status.colorHex;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(tx, ty - 14, tw, 20, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(tagText, tx + 6, ty);
+      ctx.restore();
+
+      ctx.restore(); // Fine clipping area grafico
+
+      // Bordo cornice grafico e titoli assi
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 11px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `Velocità Equivalente V [${state.speedUnit === 'kts' ? 'KEAS - nodi' : 'EAS - m/s'}]`,
+        pad.left + plotW / 2,
+        height - 10
+      );
+
+      ctx.save();
+      ctx.translate(15, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('Fattore di Carico n [-]', 0, 0);
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawGrid(ctx, t) {
+      const { pad, plotW, plotH, vMin, vMax, nMin, nMax, toX, toY } = t;
+
+      // Griglia Orizzontale (Fattore di carico n)
+      const nRange = nMax - nMin;
+      const nStep = nRange > 14 ? 2 : 1;
+      ctx.font = '11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+
+      for (let n = Math.ceil(nMin); n <= Math.floor(nMax); n += nStep) {
+        const y = toY(n);
+        if (y < pad.top || y > pad.top + plotH) continue;
+
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        if (n === 0) {
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.4;
+        } else if (n === 1) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 1.2;
+        } else {
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 1;
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = n === 1 ? '#38bdf8' : '#94a3b8';
+        ctx.fillText(`${n > 0 ? '+' : ''}${n}`, pad.left - 8, y);
+      }
+
+      // Griglia Verticale (Velocità)
+      const vMaxDisp = dispSpeed(vMax);
+      const rawStep = vMaxDisp / 8;
+      const niceSteps = [5, 10, 20, 25, 50, 100];
+      const stepDisp = niceSteps.find(s => s >= rawStep) || 50;
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let vDisp = 0; vDisp <= vMaxDisp; vDisp += stepDisp) {
+        const vMs = parseSpeed(vDisp);
+        const x = toX(vMs);
+        if (x < pad.left || x > pad.left + plotW) continue;
+
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, pad.top + plotH);
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`${Math.round(vDisp)}`, x, pad.top + plotH + 6);
+      }
+    }
+
+    function drawSpeedMarker(ctx, x, yTop, yBottom, label, color, solid = false) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = solid ? 0.85 : 0.45;
+      ctx.lineWidth = solid ? 1.8 : 1.1;
+      if (!solid) ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, yTop);
+      ctx.lineTo(x, yBottom);
+      ctx.stroke();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = color;
+      ctx.font = '700 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, yTop + 11);
+      ctx.restore();
+    }
+
+    function drawKeyNode(ctx, x, y, label, color) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, x + 6, y - 5);
+      ctx.restore();
+    }
+
+    /**
+     * ============================================================================
+     * GESTORI EVENTI E SINCRONIZZAZIONE CONTROLLI
+     * ============================================================================
+     */
+    function recalculate() {
+      state.category = document.getElementById('categorySelect').value;
+      state.W_kg     = parseWeight(parseFloat(document.getElementById('inputW').value) || 1000);
+      state.W1_kg    = parseWeight(parseFloat(document.getElementById('inputW1').value) || 1000);
+      state.S        = parseFloat(document.getElementById('inputS').value) || 15;
+      state.AR       = parseFloat(document.getElementById('inputAR').value) || 7;
+      state.c        = parseFloat(document.getElementById('inputC').value) || 1.5;
+      state.CLmax    = parseFloat(document.getElementById('inputCLmax').value) || 1.5;
+      state.CLmaxR   = parseFloat(document.getElementById('inputCLmaxR').value) || -1.0;
+      state.CLalpha  = parseFloat(document.getElementById('inputCLalpha').value) || 4.8;
+      state.autoSpeeds = document.getElementById('autoSpeedsCheck').checked;
+
+      if (!state.autoSpeeds) {
+        state.VC_ms = parseSpeed(parseFloat(document.getElementById('inputVC').value) || 120);
+        state.VD_ms = parseSpeed(parseFloat(document.getElementById('inputVD').value) || 170);
+      }
+
+      computeAeronauticalModel();
+      updateUI();
+      drawChart();
+    }
+
+    function syncPair(key, val, fromNumber = false) {
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      if (fromNumber) {
+        document.getElementById('slider' + key).value = num;
+      } else {
+        document.getElementById('input' + key).value = num;
+      }
+      recalculate();
+    }
+
+    function syncWeightInput(val) {
+      document.getElementById('inputW').value = val;
+      recalculate();
+    }
+
+    function syncWeightSlider(val) {
+      document.getElementById('sliderW').value = val;
+      recalculate();
+    }
+
+    function setReferenceWeightFromCurrent() {
+      const currentDisp = document.getElementById('inputW').value;
+      document.getElementById('inputW1').value = currentDisp;
+      recalculate();
+    }
+
+    function onARChange() {
+      const ar = parseFloat(document.getElementById('inputAR').value);
+      const s = parseFloat(document.getElementById('inputS').value);
+      if (ar > 0 && s > 0) {
+        // Stima geometrica corda media c = sqrt(S / AR)
+        const estC = Math.sqrt(s / ar);
+        document.getElementById('inputC').value = estC.toFixed(2);
+      }
+      recalculate();
+    }
+
+    function estimateCLalphaFromAR() {
+      const ar = parseFloat(document.getElementById('inputAR').value) || 7.0;
+      // Formula di Helmbold / Prandtl per ala finita: C_Lalpha = (2*pi*AR) / (2 + sqrt(4 + AR^2))
+      const clAlpha = (2 * Math.PI * ar) / (2 + Math.sqrt(4 + ar * ar));
+      document.getElementById('inputCLalpha').value = clAlpha.toFixed(2);
+      document.getElementById('sliderCLalpha').value = clAlpha.toFixed(2);
+      recalculate();
+    }
+
+    function onManualSpeedInput(which, val) {
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      document.getElementById('input' + which).value = num;
+      document.getElementById('slider' + which).value = num;
+      recalculate();
+    }
+
+    function onFlightVChange(val) {
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      state.flightV_ms = Math.max(0, parseSpeed(num));
+      document.getElementById('inputV').value = num;
+      document.getElementById('sliderV').value = num;
+      updateUI();
+      drawChart();
+    }
+
+    function onFlightNChange(val) {
+      const num = parseFloat(val);
+      if (isNaN(num)) return;
+      state.flightN = num;
+      document.getElementById('inputN').value = num;
+      document.getElementById('sliderN').value = num;
+      updateUI();
+      drawChart();
+    }
+
+    function resetFlightPoint() {
+      const vMid = dispSpeed((state.calc.VS_ms + state.calc.VC_ms) * 0.52);
+      onFlightVChange(Math.round(vMid));
+      onFlightNChange(1.0);
+    }
+
+    function setSpeedUnit(unit) {
+      if (state.speedUnit === unit) return;
+      state.speedUnit = unit;
+
+      document.getElementById('unitSpeedKts').className = unit === 'kts'
+        ? 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('unitSpeedMs').className = unit === 'ms'
+        ? 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+
+      // Aggiorna range slider e valori correnti nella nuova unità
+      const maxSlider = unit === 'kts' ? 480 : 250;
+      document.getElementById('sliderV').max = maxSlider;
+      document.getElementById('sliderVC').max = maxSlider;
+      document.getElementById('sliderVD').max = Math.round(maxSlider * 1.25);
+
+      const vDisp = Math.round(dispSpeed(state.flightV_ms));
+      document.getElementById('inputV').value = vDisp;
+      document.getElementById('sliderV').value = vDisp;
+
+      updateUI();
+      drawChart();
+    }
+
+    function setWeightUnit(unit) {
+      if (state.weightUnit === unit) return;
+      state.weightUnit = unit;
+
+      document.getElementById('unitWeightKg').className = unit === 'kg'
+        ? 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+      document.getElementById('unitWeightLbs').className = unit === 'lbs'
+        ? 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition'
+        : 'px-2.5 py-1 rounded-md text-slate-300 hover:text-white transition';
+
+      const wDisp = Math.round(dispWeight(state.W_kg));
+      const w1Disp = Math.round(dispWeight(state.W1_kg));
+      const maxW = unit === 'kg' ? 90000 : 200000;
+
+      document.getElementById('sliderW').max = maxW;
+      document.getElementById('sliderW').value = wDisp;
+      document.getElementById('inputW').value = wDisp;
+      document.getElementById('inputW1').value = w1Disp;
+
+      updateUI();
+    }
+
+    function applyPreset(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+
+      document.getElementById('categorySelect').value = p.category;
+      state.W_kg = p.W_kg;
+      state.W1_kg = p.W1_kg;
+
+      const wDisp = Math.round(dispWeight(p.W_kg));
+      const w1Disp = Math.round(dispWeight(p.W1_kg));
+      document.getElementById('inputW').value = wDisp;
+      document.getElementById('sliderW').value = wDisp;
+      document.getElementById('inputW1').value = w1Disp;
+
+      document.getElementById('inputS').value = p.S;
+      document.getElementById('sliderS').value = p.S;
+      document.getElementById('inputAR').value = p.AR;
+      document.getElementById('inputC').value = p.c;
+      document.getElementById('inputCLmax').value = p.CLmax;
+      document.getElementById('inputCLmaxR').value = p.CLmaxR;
+      document.getElementById('inputCLalpha').value = p.CLalpha;
+      document.getElementById('sliderCLalpha').value = p.CLalpha;
+
+      document.getElementById('autoSpeedsCheck').checked = p.autoSpeeds;
+      state.autoSpeeds = p.autoSpeeds;
+      state.VC_ms = p.VC_kts * KTS_TO_MS;
+      state.VD_ms = p.VD_kts * KTS_TO_MS;
+      state.flightV_ms = p.flightV_kts * KTS_TO_MS;
+      state.flightN = p.flightN;
+
+      const fvDisp = Math.round(dispSpeed(state.flightV_ms));
+      document.getElementById('inputV').value = fvDisp;
+      document.getElementById('sliderV').value = fvDisp;
+      document.getElementById('inputN').value = p.flightN;
+      document.getElementById('sliderN').value = p.flightN;
+
+      recalculate();
+    }
+
+    function resetZoom() {
+      state.zoomScale = 1.0;
+      drawChart();
+    }
+
+    /**
+     * ============================================================================
+     * INTERAZIONE DIRETTA MOUSE & TOUCH SUL CANVAS (Click, Drag, Zoom, Hover)
+     * ============================================================================
+     */
+    function setupCanvasInteractions() {
+      const canvas = document.getElementById('vnCanvas');
+
+      const updatePointFromEvent = (clientX, clientY) => {
+        if (!plotTransform) return;
+        const rect = canvas.getBoundingClientRect();
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+
+        const vMs = Math.max(0, plotTransform.fromX(px));
+        const nVal = Math.max(-6, Math.min(11, plotTransform.fromY(py)));
+
+        state.flightV_ms = vMs;
+        state.flightN = Math.round(nVal * 100) / 100;
+
+        const vDisp = Math.round(dispSpeed(vMs));
+        document.getElementById('inputV').value = vDisp;
+        document.getElementById('sliderV').value = vDisp;
+        document.getElementById('inputN').value = state.flightN.toFixed(2);
+        document.getElementById('sliderN').value = state.flightN.toFixed(2);
+
+        updateUI();
+        drawChart();
+      };
+
+      canvas.addEventListener('mousedown', (e) => {
+        state.isDraggingPoint = true;
+        updatePointFromEvent(e.clientX, e.clientY);
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (state.isDraggingPoint) {
+          updatePointFromEvent(e.clientX, e.clientY);
+        }
+        if (plotTransform) {
+          const rect = canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          if (px >= plotTransform.pad.left && px <= plotTransform.pad.left + plotTransform.plotW &&
+              py >= plotTransform.pad.top && py <= plotTransform.pad.top + plotTransform.plotH) {
+            const vHover = dispSpeed(plotTransform.fromX(px));
+            const nHover = plotTransform.fromY(py);
+            document.getElementById('hoverReadout').textContent =
+              `Cursore: ${vHover.toFixed(1)} ${speedUnitLabel()} | ${nHover >= 0 ? '+' : ''}${nHover.toFixed(2)} g`;
+          }
+        }
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.isDraggingPoint = false;
+      });
+
+      // Touch support per mobile e tablet
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          state.isDraggingPoint = true;
+          updatePointFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (state.isDraggingPoint && e.touches.length === 1) {
+          e.preventDefault();
+          updatePointFromEvent(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', () => {
+        state.isDraggingPoint = false;
+      });
+
+      // Zoom con rotella del mouse
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        state.zoomScale = Math.max(0.5, Math.min(2.5, state.zoomScale * factor));
+        drawChart();
+      }, { passive: false });
+
+      window.addEventListener('resize', drawChart);
+    }
+
+    // Inizializzazione al caricamento della pagina
+    window.onload = function () {
+      setupCanvasInteractions();
+      applyPreset('c172');
+    };
+  </script>
+</body>
+</html>
